@@ -1,0 +1,298 @@
+\documentclass[11pt]{article}
+\setlength{\parindent}{0pt}          % Eliminates all paragraph indents
+\setlength{\parskip}{\baselineskip}  % Adds a full line space between paragraphs
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{enumitem}
+\usepackage{booktabs,graphicx}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+
+\newcommand{\X}{\mathcal{X}}
+\newcommand{\fhat}{\widehat f}
+\newcommand{\xpred}{x_*^{\mathrm{pred}}}
+\newcommand{\xstar}{x^*}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\ceil}[1]{\left\lceil #1 \right\rceil}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{assumption}{Assumption}
+\newtheorem{remark}{Remark}
+
+\newcommand\yinbin[1]{{\color{blue}\textbf{Yinbin: }{#1}}}
+
+\title{Finite-Sample Suboptimality Certificates for \\ Surrogate Optimization}
+\author{Alice Feng\thanks{Department of Management Science and Engineering, Stanford University. Email: alisfeng@stanford.edu.}
+\and Yinbin Han\thanks{Department of Management Science and Engineering, Stanford University. Email: yinbinha@stanford.edu.}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Many operations research problems require maximizing an objective whose evaluation is costly, such as a physical experiment, numerical simulation, or market A/B test \citep{jones1998ego, amaran2015simulation, frazier2018bayesian}. A common response is to optimize a cheaper surrogate objective. The returned solution, however, can be suboptimal for the true objective, and the surrogate problem itself may only be solved approximately. Our goal is to certify this true-objective suboptimality from limited samples.
+
+We give a finite-sample certificate for a surrogate solution whose surrogate optimization gap is at most $\delta$. The key decomposition reduces the unknown true-objective gap to the residual at the unknown true optimizer, plus the observed residual at the returned point and the additive term $\delta$. We then use conformal calibration to upper bound the unobserved residual under exchangeability \citep{vovk2005algorithmic, lei2018distribution, angelopoulos2023gentle}. The resulting guarantee is distribution-free and applies to repeated optimization instances such as pricing, inventory control, and hyperparameter tuning.
+\section{Problem setup}
+Consider the maximization problem
+\begin{equation}\label{eq:true-problem}
+    \xstar \in \arg\max_{x \in \X} f(x),
+\end{equation}
+over a constraint set $\X$, where $f : \X \to \mathbb{R}$ is the true objective and $\xstar \in \X$ is a ground-truth maximizer. Each evaluation of $f$ requires a costly simulation, experiment, or measurement. Optimizing $f$ directly over $\X$ would demand many such evaluations and is therefore impractical. The decision maker instead accesses $f$ through a surrogate $\fhat : \X \to \mathbb{R}$ constructed from past instances. In practice, the surrogate problem may itself be solved only approximately. We assume the returned point $\xpred$ has surrogate optimization gap at most $\delta \ge 0$:
+\begin{equation}\label{eq:surrogate-problem}
+    \sup_{x \in \X} \fhat(x) - \fhat(\xpred) \le \delta.
+\end{equation}
+The case $\delta=0$ recovers exact surrogate optimization.
+
+The performance of this approach is measured by the suboptimality gap of the true objective $f$ at the predicted optimizer,
+\begin{equation}\label{eq:gap}
+    \Delta(\xpred) := f(\xstar) - f(\xpred) \ge 0.
+\end{equation}
+The gap in \eqref{eq:gap} cannot be evaluated directly. Both the true maximizer $\xstar$ and the maximum value $f(\xstar)$ are unknown, and recovering them would require solving \eqref{eq:true-problem}. The goal is a certificate on the gap that is computable from data. Given an error tolerance $\epsilon > 0$ and a probability level $\alpha \in (0,1)$, we aim to establish the chance bound
+\begin{equation}\label{eq:target}
+    \Prob\!\left(\Delta(\xpred) \le \epsilon\right) \ge 1-\alpha.
+\end{equation}
+Note that the certificate is finite-sample and distribution-free. Specifically, it does not impose any smoothness or regularity assumptions on $f$ or $\fhat$, while it holds at a fixed sample size, without requiring asymptotics.
+
+\section{Methods and main results}\label{sec:method}
+
+In this section, we construct a computable certificate for the suboptimality gap \eqref{eq:gap} and establish its finite-sample coverage guarantee \eqref{eq:target}. To this end, we compare the errors $f(x)-\fhat(x)$ at two points: the predicted optimizer $\xpred$ from the surrogate model and the unknown true maximizer $\xstar$. After choosing $\xpred$ with the surrogate optimization gap in \eqref{eq:surrogate-problem}, we evaluate $f$ at $\xpred$ and define
+\begin{equation*}
+    R_{\mathrm{pred}} := f(\xpred) - \fhat(\xpred).
+\end{equation*}
+Similarly, the corresponding residual at the true maximizer is defined as
+\begin{equation*}
+    R_\star := f(\xstar) - \fhat(\xstar).
+\end{equation*}
+The residual $R_\star$ is unavailable since $\xstar$ is the solution to \eqref{eq:true-problem}, which is unknown in advance. The following result establishes an upper bound on the gap $\Delta(\xpred)$ in terms of $R_\star$, $R_{\mathrm{pred}}$, and the surrogate optimization gap $\delta$.
+
+\begin{lemma}\label{lem:decomp}
+The suboptimality gap \eqref{eq:gap} is bounded with $\Delta(\xpred) \le R_\star - R_{\mathrm{pred}} + \delta$.
+\end{lemma}
+
+After $R_{\mathrm{pred}}$ has been observed, Lemma~\ref{lem:decomp} shows that an upper bound on $R_\star$ yields an upper bound on the suboptimality gap. For each threshold $q$, the bound in Lemma~\ref{lem:decomp} implies
+\[
+    R_\star \le q \quad \Longrightarrow \quad \Delta(\xpred) \le q - R_{\mathrm{pred}} + \delta.
+\]
+Consequently, the calibration step only needs to provide an upper confidence bound for $R_\star$.
+
+\begin{proof}
+Adding and subtracting $\fhat(\xstar)$ and $\fhat(\xpred)$ in \eqref{eq:gap} gives
+\begin{align}\label{eq:decomp-split}
+    \Delta(\xpred)
+    &=
+    \bigl[f(\xstar) - \fhat(\xstar)\bigr]
+    + \bigl[\fhat(\xstar) - \fhat(\xpred)\bigr]
+    + \bigl[\fhat(\xpred) - f(\xpred)\bigr].
+\end{align}
+Since $\xpred$ has surrogate optimization gap at most $\delta$, it holds that
+\begin{align*}
+    \fhat(\xstar) - \fhat(\xpred)
+    &\le \sup_{x \in \X} \fhat(x) - \fhat(\xpred)
+    \le \delta.
+\end{align*}
+Substituting this bound into \eqref{eq:decomp-split} yields
+\begin{align*}
+    \Delta(\xpred)
+    &\le
+    \bigl[f(\xstar) - \fhat(\xstar)\bigr]
+    - \bigl[f(\xpred) - \fhat(\xpred)\bigr]
+    + \delta \\
+    &= R_\star - R_{\mathrm{pred}} + \delta. \qedhere
+\end{align*}
+This completes the proof.
+\end{proof}
+
+Next, we calibrate the residual $R_\star$. Let $x_1,\ldots,x_n \overset{\mathrm{iid}}{\sim} P_X$ be calibration points at which both $f$ and $\fhat$ are evaluated, and define the residual between $f$ and $\fhat$ at each calibration point as
+\begin{equation*}
+    R_i := f(x_i) - \fhat(x_i), \qquad i \in \{1,\ldots,n\}.
+\end{equation*}
+Let $R_{(1)} \le \cdots \le R_{(n)}$ denote the ordered calibration residuals. For $\alpha \in (0,1)$, set
+\begin{equation}\label{eq:rank}
+    k := \ceil{(n+1)(1-\alpha)}.
+\end{equation}
+If $k \le n$, define $q_\alpha := R_{(k)}$. If $k=n+1$, use the convention $q_\alpha := +\infty$.
+We make the following assumption on the joint distribution of the residuals.
+
+\begin{assumption}\label{ass:exch}
+The random vector $(R_\star,R_1,\ldots,R_n)$ is exchangeable.
+\end{assumption}
+
+Notably, sampling i.i.d.~calibration points $x_i$ from the distribution $P_X$ does not guarantee Assumption~\ref{ass:exch}, since the true maximizer $\xstar$ does not necessarily have the same distribution as a generic calibration point. In Section \ref{sec:examples}, we provide an instance-level construction in which the required exchangeability holds. The following result establish an upper bound of $ R_* $ with high probability.
+
+\begin{lemma}\label{lem:coverage}
+Under Assumption~\ref{ass:exch}, $\Prob(R_\star \le q_\alpha) \ge 1-\alpha$.
+\end{lemma}
+
+\begin{proof}
+We first consider the case when there is no tie.
+By Assumption~\ref{ass:exch}, the rank of $R_\star$ among the $n+1$ residuals is uniform on $\{1,\ldots,n+1\}$. For $k\le n$, the event $\{R_\star \le R_{(k)}\}$ occurs exactly when this rank is at most $k$. Hence
+\begin{equation*}
+    \Prob(R_\star \le R_{(k)}) = \frac{k}{n+1}.
+\end{equation*}
+The definition \eqref{eq:rank} implies $k/(n+1) \ge 1-\alpha$, and thus $\Prob(R_\star \le q_\alpha) \ge 1-\alpha$.
+
+When ties occur, break ties uniformly at random to define the rank. The randomized rank remains uniform on $\{1,\ldots,n+1\}$. The event that the randomized rank is at most $k$ is contained in $\{R_\star \le R_{(k)}\}$; equality with the cutoff is counted as covered. Hence, $\Prob(R_\star \le R_{(k)}) \ge k/(n+1)$. If $k=n+1$, then $q_\alpha=+\infty$ and the claim is immediate. This completes the proof.
+\end{proof}
+
+With Lemma \ref{lem:decomp} and Lemma \ref{lem:coverage}, we state the main result of this section.
+\begin{theorem}\label{thm:chance-bound}
+Under Assumption~\ref{ass:exch}, $\Prob(\Delta(\xpred) \le q_\alpha - R_{\mathrm{pred}} + \delta) \ge 1-\alpha$.
+\end{theorem}
+
+\begin{proof}
+Lemma~\ref{lem:decomp} holds for all realizations after $R_{\mathrm{pred}}$ has been evaluated. Therefore, we have
+\[
+    \{R_\star \le q_\alpha\} \subseteq \{\Delta(\xpred) \le q_\alpha - R_{\mathrm{pred}} + \delta\}.
+\]
+Combining this inclusion with Lemma~\ref{lem:coverage} gives
+\begin{equation*}
+    \Prob(\Delta(\xpred) \le q_\alpha - R_{\mathrm{pred}} + \delta) \ge \Prob(R_\star \le q_\alpha) \ge 1-\alpha. \qedhere
+\end{equation*}
+\end{proof}
+Theorem~\ref{thm:chance-bound} establishes the target guarantee \eqref{eq:target} with the data-dependent radius $\epsilon = q_\alpha - R_{\mathrm{pred}} + \delta$. The quantity $q_\alpha$ comes from the calibration residuals, $R_{\mathrm{pred}}$ is obtained by evaluating $f$ at the returned point $\xpred$, and $\delta$ is the certified surrogate optimization gap. Thus, once $\xpred$ has been evaluated, the theorem gives a computable upper bound on the true suboptimality gap. The argument relies only on the exchangeability condition in Assumption~\ref{ass:exch}. In particular, it does not require smoothness, convexity, or any asymptotic approximation.
+
+\section{Numerical experiments}\label{sec:experiments}
+
+We test the certificate on synthetic optimization benchmarks from the SFU collection of test functions.\footnote{\url{https://www.sfu.ca/~ssurjano/optimization.html}} The SFU functions are stated as minimization problems $g$, so we convert them to maximization by setting $f=-g$. We include only functions that are smooth enough for a surrogate benchmark, excluding highly oscillatory functions with many local wiggles near the optimum.
+
+For each test function, we train a neural-network surrogate on $10{,}000$ uniformly sampled points from the domain. The surrogate is a three-layer SiLU network with width $128$, trained for $200$ epochs. We then optimize the surrogate by random search over $10^6$ uniformly sampled candidate points and evaluate the true objective at the returned point. A separate calibration sample of $1{,}000$ uniformly sampled points is used to compute the one-sided conformal quantiles. In these experiments, we treat the surrogate search gap as negligible, effectively taking $\delta \approx 0$, so the reported certificate is $q_\alpha-R_{\mathrm{pred}}$.
+
+Across the 20 benchmark functions, the 95\% certificates contain the observed suboptimality gap in 19 cases, while the 90\% certificates contain it in 16 cases. The smallest smooth bowl and low-dimensional examples have gaps near zero, whereas higher-dimensional valley and polynomial examples produce larger gaps and more conservative certificates. Detailed numerical results are reported in the appendix.
+
+\section{Application to Repeated Optimization Problems}\label{sec:examples}
+
+Many applications present a family of similar optimization problems, such as repeated pricing or inventory decisions across selling periods, or hyperparameter tuning of a model across many datasets. Each instance carries its own expensive true objective $f$ and a cheap surrogate $\fhat$ optimized in its place. In this section, we show how to apply the above construction to this setting. Let
+\begin{equation*}
+    \theta_1,\ldots,\theta_n,\theta_0 \overset{\mathrm{iid}}{\sim} P_\theta,
+\end{equation*}
+where each $\theta_j$ is the parameter that specifies one problem instance such as the demand and cost coefficients of a pricing period, or the dataset of a tuning task. The parameter $\theta_j$ determines an objective function $f_{\theta_j}$, a surrogate $\fhat_{\theta_j}$, a true optimizer $x^*_j$ of $f_{\theta_j}$ over $\X$, and a predicted optimizer $x^{\mathrm{pred}}_j$. For the test instance, assume the returned point has surrogate optimization gap at most $\delta$:
+\begin{equation}\label{eq:surrogate-gap-instance}
+    \sup_{x \in \X} \fhat_{\theta_0}(x) - \fhat_{\theta_0}(x^{\mathrm{pred}}_0) \le \delta.
+\end{equation}
+The instances $\theta_1,\ldots,\theta_n$ form the calibration data and $\theta_0$ is a test instance. For each calibration instance, evaluate the residual at that instance's own true optimizer,
+\begin{equation}\label{eq:S-calib}
+    S_i := f_{\theta_i}(x^*_i) - \fhat_{\theta_i}(x^*_i), \qquad i=1,\ldots,n.
+\end{equation}
+We define $S_0 := f_{\theta_0}(x^*_0) - \fhat_{\theta_0}(x^*_0)$ in a similar way for the test instance. Since the instances are i.i.d., the residuals $S_0,\ldots,S_n$ are exchangeable. Consequently, the standard conformal prediction theory implies
+\begin{equation}\label{eq:S-coverage}
+    \Prob\!\left(S_0 \le q_\alpha\right) \ge 1-\alpha.
+\end{equation}
+At the test instance, evaluate the true objective at the point $x^{\mathrm{pred}}_0$ to obtain
+\begin{equation}\label{eq:Rpred-instance}
+    R_{\mathrm{pred}} := f_{\theta_0}(x^{\mathrm{pred}}_0) - \fhat_{\theta_0}(x^{\mathrm{pred}}_0).
+\end{equation}
+
+\begin{proposition}\label{prop:instances}
+It holds that
+\begin{equation*}
+    \Prob\!\left(\Delta(x^{\mathrm{pred}}_0) \le q_\alpha - R_{\mathrm{pred}} + \delta\right) \ge 1-\alpha.
+\end{equation*}
+\end{proposition}
+
+\begin{proof}
+Applying the decomposition of Lemma~\ref{lem:decomp} to the test instance $\theta_0$ yields
+\begin{align*}
+    \Delta(x^{\mathrm{pred}}_0)
+    &\le
+    \bigl[f_{\theta_0}(x^*_0) - \fhat_{\theta_0}(x^*_0)\bigr]
+    - R_{\mathrm{pred}}
+    + \delta \\
+    &= S_0 - R_{\mathrm{pred}} + \delta.
+\end{align*}
+Since $R_{\mathrm{pred}}$ is observed, the event $\{S_0 \le q_\alpha\}$ implies $\{\Delta(x^{\mathrm{pred}}_0) \le q_\alpha - R_{\mathrm{pred}} + \delta\}$. By the exchangeability of $S_0,\ldots,S_n$ established above, the coverage bound \eqref{eq:S-coverage} holds, and therefore
+\begin{equation*}
+    \Prob\!\left(\Delta(x^{\mathrm{pred}}_0) \le q_\alpha - R_{\mathrm{pred}} + \delta\right) \ge \Prob\!\left(S_0 \le q_\alpha\right) \ge 1-\alpha. \qedhere
+\end{equation*}
+\end{proof}
+
+We remark that each i.i.d.\ draw $\theta_i$, together with its true optimizer $x^*_i$, yields a single residual $S_i$. Because the draws $\theta_0,\ldots,\theta_n$ are i.i.d., the residuals $S_0,\ldots,S_n$ are exchangeable, and the coverage bound \eqref{eq:S-coverage} applies directly to the test residual $S_0$. In contrast, a single fixed optimization problem yields only the one residual $S_0$, with no i.i.d.\ companions. Consequently, exchangeability with a calibration sample drawn from a different source is not guaranteed, and coverage need not hold.
+
+\begin{remark}[Offline computation]
+Each calibration residual $S_i$ in \eqref{eq:S-calib} requires solving the true problem $\arg\max_{x \in \X} f_{\theta_i}(x)$. These $n$ solves are performed once, in advance, on the historical instances $\theta_1,\ldots,\theta_n$. For the test instance $\theta_0$, the certificate requires only a single evaluation of the true objective $f_{\theta_0}$ at the predicted optimizer $x^{\mathrm{pred}}_0$, namely $R_{\mathrm{pred}}$ in \eqref{eq:Rpred-instance}, together with a certificate of the surrogate optimization gap \eqref{eq:surrogate-gap-instance}. The certificate therefore never requires solving the true problem $\arg\max_{x \in \X} f_{\theta_0}(x)$ of the test instance. The optimizer residuals $S_1,\ldots,S_n$ enter the construction as observed outcomes of the historical instances.
+\end{remark}
+
+\section{Conclusion and Limitation}
+
+This paper gives a simple finite-sample certificate for the suboptimality of a surrogate optimizer, with an explicit additive term for an imperfect surrogate solve. The main limitation is the exchangeability assumption in Assumption~\ref{ass:exch}. The theorem requires the residual at the unknown true optimizer to be exchangeable with the calibration residuals, which is much stronger than having calibration points sampled from the same design space.
+
+The SFU benchmark experiments illustrate this limitation. These online test functions are designed to be challenging optimization benchmarks, and many have a large value drop near the optimum. I therefore had to deliberately exclude some functions from the experiments, especially highly oscillatory benchmarks whose local behavior near the optimum is poorly represented by uniform calibration samples. As a result, the residual behavior at the optimizer can be very different from the residual behavior at uniformly sampled calibration points. The SFU experiments therefore should be read as a diagnostic stress test of the certificate, not as a setting where the exchangeability assumption is guaranteed. A more faithful empirical validation would use repeated problem instances, as in Section~\ref{sec:examples}, where each calibration residual is evaluated at the true optimizer of its own instance.
+
+\renewcommand{\bibsection}{\section{\refname}}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\section{Result Tables}
+
+\begin{center}
+\small
+\textbf{Table 1. Optimization outcomes.}\\[0.5em]
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrrr}
+\toprule
+Function & Dim. & $f(x^*)$ & $\fhat(\xpred)$ & $f(\xpred)$ & Gap \\
+\midrule
+Sphere-3D & 3 & 0 & 0.0107 & -0.0037 & 0.0037 \\
+SumSquares-3D & 3 & 0 & -0.4430 & -0.0168 & 0.0168 \\
+RotatedHyperEllipsoid-3D & 3 & 0 & -49.32 & -0.5463 & 0.5463 \\
+SumDifferentPowers-3D & 3 & 0 & 0.0437 & -0.0042 & 0.0042 \\
+Trid-3D & 3 & 7.0000 & 6.8024 & 6.9937 & 0.0063 \\
+Booth-2D & 2 & 0 & -1.2242 & -0.0091 & 0.0091 \\
+Matyas-2D & 2 & 0 & -0.0914 & -7.99e-06 & 7.99e-06 \\
+McCormick-2D & 2 & 1.9132 & 1.8699 & 1.9055 & 0.0077 \\
+PowerSum-4D & 4 & 0 & 2.18e+03 & -163.6 & 163.6 \\
+Zakharov-3D & 3 & 0 & 1.26e+03 & -39.34 & 39.34 \\
+ThreeHumpCamel-2D & 2 & 0 & 3.5533 & -0.3154 & 0.3154 \\
+SixHumpCamel-2D & 2 & 1.0316 & 0.9870 & 1.0149 & 0.0167 \\
+DixonPrice-4D & 4 & -3.20e-14 & 5.54e+03 & -2.58e+03 & 2.58e+03 \\
+Rosenbrock-3D & 3 & 0 & 7.17e+03 & -366.5 & 366.5 \\
+Beale-2D & 2 & 0 & 1.35e+03 & -9.5557 & 9.5557 \\
+Branin-2D & 2 & -0.3979 & -0.6446 & -0.5827 & 0.1848 \\
+Colville-4D & 4 & 0 & 5.24e+03 & -1.07e+03 & 1.07e+03 \\
+GoldsteinPrice-2D & 2 & -3.0000 & 4.09e+03 & -1.80e+03 & 1.80e+03 \\
+Powell-4D & 4 & 0 & -15.35 & -28.94 & 28.94 \\
+StyblinskiTang-2D & 2 & 78.33 & 79.35 & 78.30 & 0.0365 \\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\begin{center}
+\small
+\textbf{Table 2. Conformal certificates.}\\[0.5em]
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrrrrr}
+\toprule
+Function & $R_{\mathrm{pred}}$ & $q_{0.05}$ & $q_{0.10}$ & Cert. 95\% & Cert. 90\% & Cover 95\% & Cover 90\% \\
+\midrule
+Sphere-3D & -0.0144 & -0.0174 & -0.0370 & -0.0030 & -0.0226 & No & No \\
+SumSquares-3D & 0.4263 & 0.5120 & 0.3882 & 0.0858 & -0.0380 & Yes & No \\
+RotatedHyperEllipsoid-3D & 48.78 & 53.79 & 48.72 & 5.0092 & -0.0582 & Yes & No \\
+SumDifferentPowers-3D & -0.0478 & 0.0394 & 0.0322 & 0.0873 & 0.0801 & Yes & Yes \\
+Trid-3D & 0.1913 & 0.3179 & 0.2806 & 0.1266 & 0.0893 & Yes & Yes \\
+Booth-2D & 1.2150 & 1.8885 & 1.7355 & 0.6734 & 0.5205 & Yes & Yes \\
+Matyas-2D & 0.0914 & 0.1163 & 0.0906 & 0.0250 & -7.62e-04 & Yes & No \\
+McCormick-2D & 0.0356 & 0.0649 & 0.0495 & 0.0294 & 0.0140 & Yes & Yes \\
+PowerSum-4D & -2.35e+03 & 1.69e+03 & 1.28e+03 & 4.04e+03 & 3.63e+03 & Yes & Yes \\
+Zakharov-3D & -1.30e+03 & 1.80e+03 & 896.3 & 3.10e+03 & 2.19e+03 & Yes & Yes \\
+ThreeHumpCamel-2D & -3.8687 & 4.4606 & 3.5096 & 8.3292 & 7.3783 & Yes & Yes \\
+SixHumpCamel-2D & 0.0280 & 0.1793 & 0.1007 & 0.1513 & 0.0728 & Yes & Yes \\
+DixonPrice-4D & -8.12e+03 & 1.02e+04 & 8.45e+03 & 1.83e+04 & 1.66e+04 & Yes & Yes \\
+Rosenbrock-3D & -7.54e+03 & 8.12e+03 & 6.16e+03 & 1.57e+04 & 1.37e+04 & Yes & Yes \\
+Beale-2D & -1.36e+03 & 346.4 & 234.4 & 1.70e+03 & 1.59e+03 & Yes & Yes \\
+Branin-2D & 0.0619 & 0.8837 & 0.7702 & 0.8219 & 0.7084 & Yes & Yes \\
+Colville-4D & -6.31e+03 & 1.78e+04 & 1.35e+04 & 2.41e+04 & 1.99e+04 & Yes & Yes \\
+GoldsteinPrice-2D & -5.89e+03 & 6.90e+03 & 4.87e+03 & 1.28e+04 & 1.08e+04 & Yes & Yes \\
+Powell-4D & -13.59 & 189.8 & 136.2 & 203.4 & 149.8 & Yes & Yes \\
+StyblinskiTang-2D & -1.0560 & 1.0481 & 0.8761 & 2.1041 & 1.9321 & Yes & Yes \\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\end{document}
